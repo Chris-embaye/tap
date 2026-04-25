@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Tap — expense logger</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff5b1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tap">
+<link rel="apple-touch-icon" href="icon.svg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bone:       #f4efe6;
+  --bone-2:     #ebe4d6;
+  --ink:        #1a1a1a;
+  --ink-soft:   #2a2a2a;
+  --muted:      #888178;
+  --line:       #d9d0bf;
+  --accent:     #ff5b1f;
+  --accent-soft:#ffe2d4;
+  --green:      #2d8659;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: 'Inter Tight', sans-serif;
+  background: var(--bone);
+  color: var(--ink);
+  max-width: 430px;
+  margin: 0 auto;
+  position: relative;
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(255,91,31,0.05), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(45,134,89,0.04), transparent 50%);
+}
+
+button { font-family: inherit; cursor: pointer; border: none; background: none; -webkit-tap-highlight-color: transparent; }
+
+/* ── SCREEN SYSTEM ── */
+.screen {
+  position: fixed;
+  inset: 0;
+  max-width: 430px;
+  margin: 0 auto;
+  background: var(--bone);
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(255,91,31,0.05), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(45,134,89,0.04), transparent 50%);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.3s cubic-bezier(0.4,0,0.2,1);
+  will-change: transform;
+  overflow: hidden;
+}
+.screen.active  { transform: translateX(0); }
+.screen.slide-back { transform: translateX(-28%); }
+
+/* ── STATUS BAR ── */
+.status-bar {
+  padding: 14px 24px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.status-icons { display: flex; gap: 3px; align-items: flex-end; }
+.bar { width: 3px; background: var(--ink); border-radius: 1px; }
+.b1{height:5px} .b2{height:8px} .b3{height:11px} .b4{height:14px}
+
+/* ── SHARED BODY ── */
+.screen-body {
+  flex: 1;
+  padding: 20px 24px 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ─────────────────────────────────────
+   HOME SCREEN
+───────────────────────────────────── */
+.home-greeting {
+  font-family: 'Instrument Serif', serif;
+  font-size: 34px;
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+.home-greeting em { font-style: italic; color: var(--accent); }
+
+.home-sub {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 26px;
+}
+
+.week-pill {
+  background: var(--ink);
+  color: var(--bone);
+  border-radius: 22px;
+  padding: 20px 22px;
+  margin-bottom: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.week-pill::after {
+  content: '';
+  position: absolute;
+  top: -50%; right: -20%;
+  width: 160px; height: 160px;
+  background: radial-gradient(circle, var(--accent), transparent 70%);
+  opacity: 0.38;
+  pointer-events: none;
+}
+.week-pill .lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  opacity: 0.65;
+  margin-bottom: 6px;
+}
+.week-pill .amt {
+  font-family: 'Instrument Serif', serif;
+  font-size: 44px;
+  letter-spacing: -0.02em;
+  position: relative; z-index: 2;
+}
+.week-pill .delta {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--accent);
+  margin-top: 4px;
+  position: relative; z-index: 2;
+}
+
+.section-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.section-lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.section-link {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  transition: color 0.15s;
+}
+.section-link:hover { color: var(--accent); }
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.recent-icon {
+  width: 38px; height: 38px;
+  background: var(--bone-2);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.recent-info { flex: 1; min-width: 0; }
+.recent-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-meta { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); margin-top: 2px; }
+.recent-amt  { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+
+.empty-hint {
+  text-align: center;
+  padding: 32px 0 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+/* FAB */
+.fab {
+  position: sticky;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0 auto;
+  width: 76px; height: 76px;
+  background: var(--accent);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 14px 36px -8px rgba(255,91,31,0.55);
+  transition: transform 0.15s, box-shadow 0.15s;
+  flex-shrink: 0;
+  align-self: center;
+  z-index: 10;
+  margin-top: 20px;
+  margin-bottom: 8px;
+}
+.fab:active { transform: translateX(-50%) scale(0.92); box-shadow: 0 6px 18px -4px rgba(255,91,31,0.4); }
+.fab svg { width: 34px; height: 34px; color: var(--bone); stroke-width: 2; }
+
+/* Bottom nav */
+.bottom-nav {
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--bone);
+  flex-shrink: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.nav-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 0 14px;
+  color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: color 0.15s;
+}
+.nav-btn.active { color: var(--accent); }
+.nav-btn svg { width: 20px; height: 20px; }
+
+/* ─────────────────────────────────────
+   AMOUNT SCREEN
+───────────────────────────────────── */
+.entry-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.icon-btn {
+  width: 38px; height: 38px;
+  border-radius: 50%;
+  background: var(--bone-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  color: var(--ink-soft);
+  transition: background 0.12s;
+}
+.icon-btn:active { background: var(--line); }
+.step-counter {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.amount-display {
+  font-family: 'Instrument Serif', serif;
+  font-size: 82px;
+  line-height: 1;
+  text-align: center;
+  margin: 12px 0 6px;
+  letter-spacing: -0.04em;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 90px;
+}
+.amount-display .currency {
+  font-size: 38px;
+  color: var(--muted);
+  margin-top: 14px;
+  margin-right: 3px;
+}
+.amount-value { color: var(--ink); }
+.cursor {
+  display: inline-block;
+  width: 3px;
+  height: 60px;
+  background: var(--accent);
+  margin-left: 5px;
+  align-self: center;
+  border-radius: 2px;
+  animation: blink 1s step-end infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.amount-hint {
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 20px;
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: auto;
+}
+.key {
+  background: transparent;
+  padding: 18px 0;
+  font-family: 'Inter Tight', sans-serif;
+  font-size: 28px;
+  font-weight: 400;
+  color: var(--ink);
+  border-radius: 14px;
+  transition: background 0.1s;
+  user-select: none;
+}
+.key:active { background: var(--bone-2); }
+.key.del { font-size: 22px; color: var(--ink-soft); }
+.key.go {
+  background: var(--ink);
+  color: var(--bone);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.key.go:active { background: var(--ink-soft); }
+.key.go:disabled { opacity: 0.3; pointer-events: none; }
+
+/* ─────────────────────────────────────
+   CATEGORY SCREEN
+───────────────────────────────────── */
+.cat-amount {
+  font-family: 'Instrument Serif', serif;
+  font-size: 52px;
+  text-align: center;
+  margin: 4px 0 4px;
+  letter-spacing: -0.02em;
+}
+.cat-prompt {
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 22px;
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.cat-tile {
+  aspect-ratio: 1;
+  background: var(--bone-2);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 2px solid transparent;
+  transition: all 0.15s;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cat-tile:active { transform: scale(0.93); }
+.cat-tile.selected {
+  background: var(--accent);
+  color: var(--bone);
+  border-color: var(--accent);
+  box-shadow: 0 8px 24px -6px rgba(255,91,31,0.45);
+}
+.cat-emoji { font-size: 26px; }
+.cat-name {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.cat-suggestion {
+  padding: 12px 14px;
+  background: var(--bone-2);
+  border-radius: 14px;
+  border-left: 3px solid var(--accent);
+  font-size: 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+.cat-suggestion strong { color: var(--accent); }
+
+.log-btn {
+  width: 100%;
+  padding: 18px;
+  background: var(--ink);
+  color: var(--bone);
+  border-radius: 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: opacity 0.15s;
+  margin-bottom: 24px;
+}
+.log-btn:active { opacity: 0.72; }
+.log-btn:disabled { opacity: 0.3; pointer-events: none; }
+
+/* ─────────────────────────────────────
+   CONFIRMED SCREEN
+───────────────────────────────────── */
+.confirm-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 24px 40px;
+}
+.check-ring {
+  width: 94px; height: 94px;
+  border-radius: 50%;
+  background: var(--green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 28px;
+  box-shadow: 0 16px 36px -8px rgba(45,134,89,0.45);
+  animation: popIn 0.38s cubic-bezier(0.175,0.885,0.32,1.275) forwards;
+}
+@keyframes popIn {
+  from { transform: scale(0.2); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+.check-ring svg { width: 46px; height: 46px; color: white; }
+.conf-amt {
+  font-family: 'Instrument Serif', serif;
+  font-size: 62px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+}
+.conf-cat {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 28px;
+}
+.time-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 10px 20px;
+  border-radius: 100px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.undo-btn {
+  margin-top: 22px;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+/* ─────────────────────────────────────
+   SUMMARY SCREEN
+───────────────────────────────────── */
+.sum-hdr { margin-bottom: 20px; }
+.sum-lbl {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.sum-total {
+  font-family: 'Instrument Serif', serif;
+  font-size: 54px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-bottom: 10px;
+}
+.sum-narrative {
+  font-family: 'Instrument Serif', serif;
+  font-style: italic;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.sum-narrative em {
+  font-style: normal;
+  background: var(--accent);
+  color: var(--bone);
+  padding: 0 5px 1px;
+  border-radius: 4px;
+}
+
+.bar-chart { display: flex; flex-direction: column; gap: 10px; margin: 20px 0; }
+.bar-row   { display: flex; align-items: center; gap: 10px; }
+.bar-cat   { font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; width: 66px; color: var(--ink-soft); flex-shrink: 0; }
+.bar-track { flex: 1; height: 24px; background: var(--bone-2); border-radius: 6px; overflow: hidden; }
+.bar-fill  { height: 100%; background: var(--ink); border-radius: 6px; display: flex; align-items: center; padding-left: 8px; font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--bone); font-weight: 700; min-width: 36px; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+.bar-fill.top { background: var(--accent); }
+
+.day-strip { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 8px; }
+.day-cell  { text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.day-name  { font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.1em; color: var(--muted); }
+.day-dot   { width: 5px; border-radius: 3px; background: var(--bone-2); }
+.day-dot.has { background: var(--ink); }
+.day-dot.today.has { background: var(--accent); }
+.day-dot.today.empty { background: rgba(255,91,31,0.2); }
+
+.back-btn {
+  width: 100%;
+  padding: 16px;
+  background: var(--ink);
+  color: var(--bone);
+  border-radius: 14px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 16px 0 24px;
+}
+.back-btn:active { opacity: 0.75; }
+
+.danger-btn {
+  width: 100%;
+  padding: 14px;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 24px;
+}
+.danger-btn:active { color: var(--accent); border-color: var(--accent); }
+
+/* ── INSTALL BANNER ── */
+#install-banner {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  max-width: 430px;
+  margin: 0 auto;
+  background: var(--ink);
+  color: var(--bone);
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 999;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 32px rgba(0,0,0,0.2);
+  transform: translateY(100%);
+  transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+}
+#install-banner.show { transform: translateY(0); }
+#install-banner .ib-icon {
+  width: 44px; height: 44px;
+  background: var(--accent);
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+#install-banner .ib-icon svg { width: 24px; height: 24px; color: white; }
+#install-banner .ib-text { flex: 1; }
+#install-banner .ib-title { font-weight: 700; font-size: 14px; }
+#install-banner .ib-sub { font-family: 'JetBrains Mono', monospace; font-size: 10px; opacity: 0.6; letter-spacing: 0.05em; margin-top: 2px; }
+#install-banner .ib-add {
+  background: var(--accent);
+  color: white;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+#install-banner .ib-close {
+  position: absolute;
+  top: 10px; right: 14px;
+  font-size: 16px;
+  color: rgba(255,255,255,0.4);
+  padding: 4px;
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════ HOME ═══════════ -->
+<div class="screen active" id="s-home">
+  <div class="status-bar">
+    <span class="clock">9:41</span>
+    <div class="status-icons"><div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div></div>
+  </div>
+  <div class="screen-body" style="padding-bottom:0">
+    <div class="home-greeting" id="greeting">Good morning,<br><em>Chris.</em></div>
+    <div class="home-sub" id="dateline">FRI · APR 25</div>
+
+    <div class="week-pill">
+      <div class="lbl">THIS WEEK</div>
+      <div class="amt" id="home-total">$0.00</div>
+      <div class="delta" id="home-delta">— no entries yet</div>
+    </div>
+
+    <div class="section-hdr">
+      <span class="section-lbl">RECENT</span>
+      <button class="section-link" id="btn-to-summary">WEEKLY SUMMARY →</button>
+    </div>
+    <div id="recent-list"></div>
+
+    <button class="fab" id="fab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+  <div class="bottom-nav">
+    <button class="nav-btn active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Home
+    </button>
+    <button class="nav-btn" id="nav-summary">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+      Summary
+    </button>
+  </div>
+</div>
+
+<!-- ═══════════ AMOUNT ═══════════ -->
+<div class="screen" id="s-amount">
+  <div class="status-bar">
+    <span class="clock">9:41</span>
+    <div class="status-icons"><div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div></div>
+  </div>
+  <div class="screen-body">
+    <div class="entry-hdr">
+      <button class="icon-btn" id="amount-close">×</button>
+      <div class="step-counter">STEP 1 / 2</div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="amount-display">
+      <span class="currency">$</span>
+      <span id="amount-val" class="amount-value">0</span>
+      <span class="cursor"></span>
+    </div>
+    <div class="amount-hint">TAP NEXT WHEN READY</div>
+    <div class="keypad">
+      <button class="key" data-k="1">1</button>
+      <button class="key" data-k="2">2</button>
+      <button class="key" data-k="3">3</button>
+      <button class="key" data-k="4">4</button>
+      <button class="key" data-k="5">5</button>
+      <button class="key" data-k="6">6</button>
+      <button class="key" data-k="7">7</button>
+      <button class="key" data-k="8">8</button>
+      <button class="key" data-k="9">9</button>
+      <button class="key" data-k=".">.</button>
+      <button class="key" data-k="0">0</button>
+      <button class="key del" data-k="del">⌫</button>
+    </div>
+    <button class="key go" id="amount-next" disabled style="margin-top:6px;padding:18px;width:100%;border-radius:14px;">NEXT →</button>
+  </div>
+</div>
+
+<!-- ═══════════ CATEGORY ═══════════ -->
+<div class="screen" id="s-category">
+  <div class="status-bar">
+    <span class="clock">9:41</span>
+    <div class="status-icons"><div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div></div>
+  </div>
+  <div class="screen-body">
+    <div class="entry-hdr">
+      <button class="icon-btn" id="cat-back">←</button>
+      <div class="step-counter">STEP 2 / 2</div>
+      <div style="width:38px"></div>
+    </div>
+    <div class="cat-amount" id="cat-amt">$0.00</div>
+    <div class="cat-prompt">PICK A CATEGORY</div>
+    <div class="cat-grid">
+      <div class="cat-tile" data-cat="Food"      data-emoji="🍕"><div class="cat-emoji">🍕</div><div class="cat-name">Food</div></div>
+      <div class="cat-tile" data-cat="Coffee"    data-emoji="☕"><div class="cat-emoji">☕</div><div class="cat-name">Coffee</div></div>
+      <div class="cat-tile" data-cat="Groceries" data-emoji="🛒"><div class="cat-emoji">🛒</div><div class="cat-name">Groceries</div></div>
+      <div class="cat-tile" data-cat="Transport" data-emoji="⛽"><div class="cat-emoji">⛽</div><div class="cat-name">Transport</div></div>
+      <div class="cat-tile" data-cat="Fun"       data-emoji="🎬"><div class="cat-emoji">🎬</div><div class="cat-name">Fun</div></div>
+      <div class="cat-tile" data-cat="Other"     data-emoji="⋯"><div class="cat-emoji">⋯</div><div class="cat-name">Other</div></div>
+    </div>
+    <div class="cat-suggestion" id="cat-suggest" style="display:none"></div>
+    <button class="log-btn" id="log-btn" disabled>LOG EXPENSE →</button>
+  </div>
+</div>
+
+<!-- ═══════════ CONFIRMED ═══════════ -->
+<div class="screen" id="s-confirmed">
+  <div class="status-bar">
+    <span class="clock">9:41</span>
+    <div class="status-icons"><div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div></div>
+  </div>
+  <div class="confirm-body">
+    <div class="check-ring">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <div class="conf-amt" id="conf-amt">$0.00</div>
+    <div class="conf-cat" id="conf-cat">— · —</div>
+    <div class="time-badge" id="conf-badge">LOGGED</div>
+    <button class="undo-btn" id="undo-btn">undo</button>
+  </div>
+</div>
+
+<!-- ═══════════ SUMMARY ═══════════ -->
+<div class="screen" id="s-summary">
+  <div class="status-bar">
+    <span class="clock">9:41</span>
+    <div class="status-icons"><div class="bar b1"></div><div class="bar b2"></div><div class="bar b3"></div><div class="bar b4"></div></div>
+  </div>
+  <div class="screen-body" style="padding-bottom:0">
+    <div class="sum-hdr">
+      <div class="sum-lbl" id="sum-week">WEEK OF —</div>
+      <div class="sum-total" id="sum-total">$0.00</div>
+      <div class="sum-narrative" id="sum-narrative">No expenses this week yet.</div>
+    </div>
+    <div class="bar-chart" id="sum-chart"></div>
+    <div class="day-strip" id="day-strip"></div>
+    <button class="back-btn" id="sum-back">← BACK TO HOME</button>
+    <button class="danger-btn" id="clear-btn">CLEAR ALL DATA</button>
+  </div>
+</div>
+
+<!-- ═══════════ INSTALL BANNER ═══════════ -->
+<div id="install-banner">
+  <button class="ib-close" id="ib-close">✕</button>
+  <div class="ib-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </div>
+  <div class="ib-text">
+    <div class="ib-title">Install Tap</div>
+    <div class="ib-sub">ADD TO HOME SCREEN</div>
+  </div>
+  <button class="ib-add" id="ib-install">INSTALL</button>
+</div>
+
+<script>
+'use strict';
+
+/* ── DATA ─────────────────────────────────────── */
+const KEY = 'tap_v2';
+let entries = [];
+try { entries = JSON.parse(localStorage.getItem(KEY)) || []; } catch(e) {}
+const save = () => localStorage.setItem(KEY, JSON.stringify(entries));
+
+/* ── HELPERS ──────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const fmt = n => '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+function weekStart(d = new Date()) {
+  const c = new Date(d); c.setHours(0,0,0,0);
+  const dow = c.getDay();
+  c.setDate(c.getDate() - (dow === 0 ? 6 : dow - 1));
+  return c.getTime();
+}
+const thisWeek = () => entries.filter(e => e.ts >= weekStart());
+
+function timeStr() {
+  const d = new Date();
+  return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+}
+
+/* ── CLOCK ────────────────────────────────────── */
+function updateClocks() {
+  document.querySelectorAll('.clock').forEach(el => el.textContent = timeStr());
+}
+updateClocks();
+setInterval(updateClocks, 30000);
+
+/* ── SCREENS ──────────────────────────────────── */
+let current = 's-home';
+
+function go(to, dir = 'fwd') {
+  const prev = document.getElementById(current);
+  const next = document.getElementById(to);
+  next.style.transition = 'none';
+  next.style.transform  = dir === 'fwd' ? 'translateX(100%)' : 'translateX(-28%)';
+  next.classList.add('active');
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      next.style.transition = '';
+      next.style.transform  = '';
+      prev.style.transform  = dir === 'fwd' ? 'translateX(-28%)' : 'translateX(100%)';
+      prev.classList.add('slide-back');
+      setTimeout(() => {
+        prev.classList.remove('active', 'slide-back');
+        prev.style.transform = '';
+      }, 320);
+    });
+  });
+  current = to;
+}
+
+/* ── HOME ─────────────────────────────────────── */
+function renderHome() {
+  const h = new Date().getHours();
+  const greet = h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,';
+  $('greeting').innerHTML = greet + '<br><em>Chris.</em>';
+  const d = new Date();
+  const days = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const mons = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  $('dateline').textContent = days[d.getDay()] + ' · ' + mons[d.getMonth()] + ' ' + d.getDate();
+
+  const week = thisWeek();
+  const total = week.reduce((s,e) => s+e.amount, 0);
+  $('home-total').textContent = fmt(total);
+  $('home-delta').textContent = week.length ? week.length + ' expense' + (week.length>1?'s':'') + ' this week' : '— no entries yet';
+
+  const recent = [...entries].sort((a,b)=>b.ts-a.ts).slice(0,6);
+  const list = $('recent-list');
+  if (!recent.length) {
+    list.innerHTML = '<div class="empty-hint">No expenses yet.<br>TAP + TO LOG YOUR FIRST ONE.</div>';
+    return;
+  }
+  const now = new Date(), yd = new Date(now); yd.setDate(now.getDate()-1);
+  list.innerHTML = recent.map(e => {
+    const dt = new Date(e.ts);
+    let label;
+    if (dt.toDateString() === now.toDateString()) label = 'TODAY · ' + dt.getHours().toString().padStart(2,'0') + ':' + dt.getMinutes().toString().padStart(2,'0');
+    else if (dt.toDateString() === yd.toDateString()) label = 'YESTERDAY · ' + dt.getHours().toString().padStart(2,'0') + ':' + dt.getMinutes().toString().padStart(2,'0');
+    else { label = days[dt.getDay()] + ' · ' + dt.getHours().toString().padStart(2,'0') + ':' + dt.getMinutes().toString().padStart(2,'0'); }
+    return `<div class="recent-item">
+      <div class="recent-icon">${e.emoji}</div>
+      <div class="recent-info">
+        <div class="recent-name">${e.category}</div>
+        <div class="recent-meta">${label}</div>
+      </div>
+      <div class="recent-amt">${fmt(e.amount)}</div>
+    </div>`;
+  }).join('');
+}
+
+/* ── AMOUNT ───────────────────────────────────── */
+let inputStr = '0';
+let startMs  = 0;
+let pendingEntry = null;
+
+function resetInput() { inputStr = '0'; startMs = Date.now(); renderInput(); }
+
+function renderInput() {
+  $('amount-val').textContent = inputStr;
+  const v = parseFloat(inputStr) || 0;
+  $('amount-next').disabled = v <= 0;
+}
+
+document.querySelectorAll('.key[data-k]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.k;
+    if (k === 'del') {
+      inputStr = inputStr.length > 1 ? inputStr.slice(0,-1) : '0';
+    } else if (k === '.') {
+      if (!inputStr.includes('.')) inputStr += '.';
+    } else {
+      if (inputStr.includes('.') && inputStr.split('.')[1].length >= 2) return;
+      if (inputStr.replace('.','').replace('-','').length >= 7) return;
+      inputStr = inputStr === '0' ? k : inputStr + k;
+    }
+    renderInput();
+  });
+});
+
+$('amount-next').addEventListener('click', () => {
+  const amount = parseFloat(inputStr);
+  if (!(amount > 0)) return;
+  $('cat-amt').textContent = fmt(amount);
+  const match = [...entries].sort((a,b)=>b.ts-a.ts).find(e => Math.abs(e.amount-amount)<0.01);
+  const sug = $('cat-suggest');
+  if (match) { sug.style.display=''; sug.innerHTML = `<strong>Looks like ${match.category}</strong> — same amount as last time. Tap to confirm.`; }
+  else sug.style.display = 'none';
+  document.querySelectorAll('.cat-tile').forEach(t=>t.classList.remove('selected'));
+  $('log-btn').disabled = true;
+  go('s-category');
+});
+
+/* ── CATEGORY ─────────────────────────────────── */
+let selCat = null, selEmoji = null;
+
+document.querySelectorAll('.cat-tile').forEach(tile => {
+  tile.addEventListener('click', () => {
+    document.querySelectorAll('.cat-tile').forEach(t=>t.classList.remove('selected'));
+    tile.classList.add('selected');
+    selCat   = tile.dataset.cat;
+    selEmoji = tile.dataset.emoji;
+    $('log-btn').disabled = false;
+  });
+});
+
+$('log-btn').addEventListener('click', logExpense);
+
+function logExpense() {
+  const amount = parseFloat(inputStr);
+  if (!(amount>0) || !selCat) return;
+  const elapsed = ((Date.now()-startMs)/1000).toFixed(1);
+  const entry = { id: Date.now()+'', amount, category: selCat, emoji: selEmoji, ts: Date.now() };
+  entries.push(entry);
+  pendingEntry = entry;
+  save();
+
+  $('conf-amt').textContent  = fmt(amount);
+  $('conf-cat').textContent  = selCat.toUpperCase() + ' · ' + timeStr();
+  $('conf-badge').textContent = 'LOGGED IN ' + elapsed + 's';
+
+  go('s-confirmed');
+  setTimeout(() => { if (current==='s-confirmed') goHome(); }, 3000);
+}
+
+$('undo-btn').addEventListener('click', () => {
+  if (pendingEntry) { entries = entries.filter(e=>e.id!==pendingEntry.id); pendingEntry=null; save(); }
+  goHome();
+});
+
+/* ── SUMMARY ──────────────────────────────────── */
+function renderSummary() {
+  const ws = new Date(weekStart());
+  const we = new Date(ws); we.setDate(ws.getDate()+6);
+  const m  = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  $('sum-week').textContent = 'WEEK OF ' + m[ws.getMonth()] + ' ' + ws.getDate() + ' — ' + we.getDate();
+
+  const week  = thisWeek();
+  const total = week.reduce((s,e)=>s+e.amount,0);
+  $('sum-total').textContent = fmt(total);
+
+  const narEl = $('sum-narrative');
+  if (!week.length) { narEl.innerHTML = 'No expenses logged this week yet.'; }
+  else {
+    const cat = {}; week.forEach(e=>{ cat[e.category]=(cat[e.category]||0)+e.amount; });
+    const [top, topAmt] = Object.entries(cat).sort((a,b)=>b[1]-a[1])[0];
+    const cnt = week.filter(e=>e.category===top).length;
+    narEl.innerHTML = `You spent mostly on <em>${top.toLowerCase()}</em>. That's ${fmt(topAmt)} across ${cnt} visit${cnt!==1?'s':''}.`;
+  }
+
+  const chartEl = $('sum-chart');
+  if (!week.length) { chartEl.innerHTML = '<div style="font-family:\'JetBrains Mono\',monospace;font-size:10px;color:var(--muted);letter-spacing:.1em;padding:8px 0">NO DATA YET</div>'; }
+  else {
+    const cat = {}; week.forEach(e=>{ cat[e.category]=(cat[e.category]||0)+e.amount; });
+    const sorted = Object.entries(cat).sort((a,b)=>b[1]-a[1]);
+    const max = sorted[0][1];
+    chartEl.innerHTML = sorted.map(([c,a],i)=>`
+      <div class="bar-row">
+        <div class="bar-cat">${c}</div>
+        <div class="bar-track"><div class="bar-fill ${i===0?'top':''}" style="width:${Math.round(a/max*88)+8}%">${fmt(a)}</div></div>
+      </div>`).join('');
+  }
+
+  const dayNames = ['M','T','W','T','F','S','S'];
+  const daySums  = [0,0,0,0,0,0,0];
+  week.forEach(e => {
+    const dow = new Date(e.ts).getDay();
+    daySums[dow===0?6:dow-1] += e.amount;
+  });
+  const maxDay = Math.max(...daySums, 1);
+  const todayIdx = (() => { const d=new Date().getDay(); return d===0?6:d-1; })();
+  $('day-strip').innerHTML = dayNames.map((n,i) => {
+    const h = Math.round(daySums[i]/maxDay*48)+4;
+    const cls = (i===todayIdx?'today ':'') + (daySums[i]>0?'has':'empty');
+    return `<div class="day-cell"><div class="day-name">${n}</div><div class="day-dot ${cls}" style="height:${h}px"></div></div>`;
+  }).join('');
+}
+
+/* ── NAV ──────────────────────────────────────── */
+function goHome() { renderHome(); go('s-home', 'back'); }
+
+$('fab').addEventListener('click', () => { resetInput(); go('s-amount'); });
+$('amount-close').addEventListener('click', goHome);
+$('cat-back').addEventListener('click', () => go('s-amount','back'));
+$('btn-to-summary').addEventListener('click', () => { renderSummary(); go('s-summary'); });
+$('nav-summary').addEventListener('click',     () => { renderSummary(); go('s-summary'); });
+$('sum-back').addEventListener('click', goHome);
+$('clear-btn').addEventListener('click', () => {
+  if (confirm('Clear all expense data?')) { entries=[]; save(); goHome(); }
+});
+
+/* ── BOOT ─────────────────────────────────────── */
+renderHome();
+
+/* ── PWA: SERVICE WORKER ──────────────────────── */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+/* ── PWA: INSTALL BANNER ──────────────────────── */
+let deferredPrompt = null;
+const banner = $('install-banner');
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  setTimeout(() => banner.classList.add('show'), 1200);
+});
+
+$('ib-install').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  banner.classList.remove('show');
+});
+
+$('ib-close').addEventListener('click', () => {
+  banner.classList.remove('show');
+  deferredPrompt = null;
+});
+
+window.addEventListener('appinstalled', () => {
+  banner.classList.remove('show');
+});
+</script>
+</body>
+</html>
